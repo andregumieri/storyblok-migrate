@@ -64,51 +64,57 @@ $components = $dataComp['components'] ?? [];
 
 echo "Encontrados " . count($components) . " componentes no space de origem.\n";
 
-// 3) Loop para criar cada componente no destino
-foreach ($components as $comp) {
-    // Remove campos imutáveis
-    $payload = [
-        "component" => [
-            "name" => $comp['name'],
-            "display_name" => $comp['display_name'] ?? $comp['name'],
-            // schema completo (campos, tipos, etc)
-            "schema" => $comp['schema'] ?? []
-        ]
-    ];
+$migrarComponents = readStdin("Deseja migrar os componentes? (s/n)");
 
-    echo "--------------------------------\n";
-    echo "Componente: " . $comp['name'] . "\n";
-    echo "Payload a ser enviado:\n";
-    echo json_encode($payload, JSON_PRETTY_PRINT);
-    echo "\n";
+if (strtolower($migrarComponents) === 's') {
+    // 3) Loop para criar cada componente no destino
+    foreach ($components as $comp) {
+        // Remove campos imutáveis
+        $payload = [
+            "component" => [
+                "name" => $comp['name'],
+                "display_name" => $comp['display_name'] ?? $comp['name'],
+                // schema completo (campos, tipos, etc)
+                "schema" => $comp['schema'] ?? []
+            ]
+        ];
 
-    $confirm = readStdin("Deseja criar este componente? (s/n)");
+        echo "--------------------------------\n";
+        echo "Componente: " . $comp['name'] . "\n";
+        echo "Payload a ser enviado:\n";
+        echo json_encode($payload, JSON_PRETTY_PRINT);
+        echo "\n";
 
-    if (strtolower($confirm) === 's') {
-        echo "Criando componente: " . $comp['name'] . "\n";
+        $confirm = readStdin("Deseja criar este componente? (s/n)");
 
-        try {
-            $res = $client->post("spaces/$spaceDestinoId/components", [
-                'headers' => [
-                    'Authorization' => $tokenDestino
-                ],
-                'body' => json_encode($payload)
-            ]);
+        if (strtolower($confirm) === 's') {
+            echo "Criando componente: " . $comp['name'] . "\n";
 
-            if ($res->getStatusCode() === 200 || $res->getStatusCode() === 201) {
-                echo "OK: {$comp['name']} criado.\n";
-            } else {
-                echo "FALHA: {$comp['name']} - " . $res->getBody() . "\n";
+            try {
+                $res = $client->post("spaces/$spaceDestinoId/components", [
+                    'headers' => [
+                        'Authorization' => $tokenDestino
+                    ],
+                    'body' => json_encode($payload)
+                ]);
+
+                if ($res->getStatusCode() === 200 || $res->getStatusCode() === 201) {
+                    echo "OK: {$comp['name']} criado.\n";
+                } else {
+                    echo "FALHA: {$comp['name']} - " . $res->getBody() . "\n";
+                }
+            } catch (\GuzzleHttp\Exception\ClientException $e) {
+                echo "FALHA: {$comp['name']} - " . $e->getResponse()->getBody()->getContents() . "\n";
             }
-        } catch (\GuzzleHttp\Exception\ClientException $e) {
-            echo "FALHA: {$comp['name']} - " . $e->getResponse()->getBody()->getContents() . "\n";
+        } else {
+            echo "PULADO: {$comp['name']} não foi criado.\n";
         }
-    } else {
-        echo "PULADO: {$comp['name']} não foi criado.\n";
     }
-}
 
-echo "Transferência de componentes concluída.\n";
+    echo "Transferência de componentes concluída.\n";
+} else {
+    echo "Migração de componentes pulada.\n";
+}
 
 // 4) Listar e migrar stories do espaço de origem
 echo "Listando stories no space de origem...\n";
@@ -126,34 +132,49 @@ $stories = $dataStories['stories'] ?? [];
 
 echo "Total de stories encontrados: " . count($stories) . "\n";
 
-foreach ($stories as $story) {
-    // Monta o payload básico para criar no destino
-    $payloadStory = [
-        "story" => [
-            "name" => $story["name"],
-            "slug" => $story["slug"],
-            "parent_id" => $story["parent_id"] ?? 0,
-            "content" => $story["content"] ?? []
-        ],
-        // Adiciona publish=1 se quiser publicar automaticamente
-        // "publish" => 1
-    ];
+$migrarStories = readStdin("Deseja migrar os stories? (s/n)");
 
-    echo "Criando story: " . $story["name"] . "\n";
+if (strtolower($migrarStories) === 's') {
+    foreach ($stories as $story) {
+        $resStory = $client->get("spaces/$spaceOrigemId/stories/{$story['id']}", [
+            'headers' => [
+                'Authorization' => $tokenOrigem
+            ]
+        ]);
+        $story = json_decode($resStory->getBody(), true);
+        $story = $story['story'];
 
-    $resCreateStory = $client->post("spaces/$spaceDestinoId/stories", [
-        'headers' => [
-            'Authorization' => $tokenDestino
-        ],
-        'body' => json_encode($payloadStory)
-    ]);
 
-    if (in_array($resCreateStory->getStatusCode(), [200, 201])) {
-        echo "OK: story '{$story['name']}' criada no destino.\n";
-    } else {
-        echo "ERRO ao criar story '{$story['name']}': "
-            . $resCreateStory->getBody() . "\n";
+        // Monta o payload básico para criar no destino
+        $payloadStory = [
+            "story" => [
+                "name" => $story["name"],
+                "slug" => $story["slug"],
+                "parent_id" => $story["parent_id"] ?? 0,
+                "content" => $story["content"] ?? []
+            ],
+            // Adiciona publish=1 se quiser publicar automaticamente
+            // "publish" => 1
+        ];
+
+        echo "Criando story: " . $story["name"] . "\n";
+
+        $resCreateStory = $client->post("spaces/$spaceDestinoId/stories", [
+            'headers' => [
+                'Authorization' => $tokenDestino
+            ],
+            'body' => json_encode($payloadStory)
+        ]);
+
+        if (in_array($resCreateStory->getStatusCode(), [200, 201])) {
+            echo "OK: story '{$story['name']}' criada no destino.\n";
+        } else {
+            echo "ERRO ao criar story '{$story['name']}': "
+                . $resCreateStory->getBody() . "\n";
+        }
     }
-}
 
-echo "Migração de stories concluída.\n";
+    echo "Migração de stories concluída.\n";
+} else {
+    echo "Migração de stories pulada.\n";
+}
