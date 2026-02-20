@@ -1,0 +1,17 @@
+{
+    "name": "andregumieri/storyblok-migration",
+    "autoload": {
+        "psr-4": {
+            "Andregumieri\\StoryblokMigration\\": "src/"
+        }
+    },
+    "authors": [
+        {
+            "name": "Andre Gumieri de Freitas",
+            "email": "andregumieri@gmail.com"
+        }
+    ],
+    "require": {
+        "guzzlehttp/guzzle": "^7.10"
+    }
+}
