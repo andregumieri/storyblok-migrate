@@ -150,27 +150,43 @@ if (strtolower($migrarStories) === 's') {
             "story" => [
                 "name" => $story["name"],
                 "slug" => $story["slug"],
-                "parent_id" => $story["parent_id"] ?? 0,
+                "parent_id" => 0,
                 "content" => $story["content"] ?? []
             ],
             // Adiciona publish=1 se quiser publicar automaticamente
             // "publish" => 1
         ];
 
-        echo "Criando story: " . $story["name"] . "\n";
+        echo "--------------------------------\n";
+        echo "Story: " . $story['name'] . "\n";
+        echo "Payload a ser enviado:\n";
+        echo json_encode($payloadStory, JSON_PRETTY_PRINT);
+        echo "\n";
 
-        $resCreateStory = $client->post("spaces/$spaceDestinoId/stories", [
-            'headers' => [
-                'Authorization' => $tokenDestino
-            ],
-            'body' => json_encode($payloadStory)
-        ]);
+        $confirm = readStdin("Deseja criar este story? (s/n)");
 
-        if (in_array($resCreateStory->getStatusCode(), [200, 201])) {
-            echo "OK: story '{$story['name']}' criada no destino.\n";
+        if (strtolower($confirm) === 's') {
+            echo "Criando story: " . $story["name"] . "\n";
+
+            try {
+                $resCreateStory = $client->post("spaces/$spaceDestinoId/stories", [
+                    'headers' => [
+                        'Authorization' => $tokenDestino
+                    ],
+                    'body' => json_encode($payloadStory)
+                ]);
+
+                if (in_array($resCreateStory->getStatusCode(), [200, 201])) {
+                    echo "OK: story '{$story['name']}' criada no destino.\n";
+                } else {
+                    echo "ERRO ao criar story '{$story['name']}': "
+                        . $resCreateStory->getBody() . "\n";
+                }
+            } catch (\GuzzleHttp\Exception\ClientException $e) {
+                echo "FALHA: {$story['name']} - " . $e->getResponse()->getBody()->getContents() . "\n";
+            }
         } else {
-            echo "ERRO ao criar story '{$story['name']}': "
-                . $resCreateStory->getBody() . "\n";
+            echo "PULADO: {$story['name']} não foi criado.\n";
         }
     }
 
